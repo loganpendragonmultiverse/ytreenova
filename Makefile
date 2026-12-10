@@ -69,7 +69,7 @@ WARNINGS    = -Wall -Wextra -Wno-unused-parameter
 # -I$(INC_DIR): Look for headers in the include/ directory
 # -MMD -MP:     Auto-generate dependency files (.d) to track header changes
 # -DVERSION, -DVERSIONDATE: Version info from Makefile variables
-PROJECT_CPPFLAGS = -D_GNU_SOURCE -DHAVE_LIBARCHIVE -DWITH_UTF8 \
+PROJECT_CPPFLAGS = -D_GNU_SOURCE -DHAVE_LIBARCHIVE -DWITH_UTF8 -DYTNOVA_TUI \
                    -DVERSION='"$(VERSION)"' -DVERSIONDATE='"$(VERSIONDATE)"' \
                    -DPACKAGED_LOCALE_DIR='"$(DATADIR)/locale"' \
                    -DPACKAGED_COMMANDS_PATH='"$(YTNOVA_DATADIR)/ytnova.commands"' \
@@ -492,6 +492,7 @@ qa-split-panel-gates: $(MAIN_BIN)
 		tests/test_file_window_dispatch_regressions.py::test_split_and_tab_dispatch_keeps_file_mode_footer \
 		tests/test_panel_isolation.py::test_split_from_file_keeps_file_focus_on_tab \
 		tests/test_panel_isolation.py::test_split_tab_from_small_file_does_not_expand_inactive_panel \
+		tests/test_panel_isolation.py::test_split_same_volume_filespec_is_panel_local \
 		tests/test_panel_isolation.py::test_split_same_directory_file_tags_are_panel_local
 
 qa-pytest-coverage:

@@ -14,7 +14,9 @@ BOOL CapturePanelAnchorPath(const YtreeNovaPanel *panel, const struct Volume *vo
                             char *out_path, size_t out_path_size);
 void CapturePanelViewportSnapshot(YtreeNovaPanel *panel, const struct Volume *vol,
                                   PanelViewportSnapshot *snapshot);
-PanelVolumeFileState *FindPanelVolumeFileState(YtreeNovaPanel *panel,
+const char *PanelFilespec(const YtreeNovaPanel *panel, const struct Volume *vol);
+BOOL SetPanelFilespec(YtreeNovaPanel *panel, const char *filespec);
+PanelVolumeFileState *FindPanelVolumeFileState(const YtreeNovaPanel *panel,
                                                int volume_id);
 PanelVolumeFileState *GetPanelVolumeFileState(YtreeNovaPanel *panel,
                                               int volume_id);

@@ -381,15 +381,15 @@ void RestoreTreeState(ViewContext *ctx, DirEntry *root, PathList **expanded,
   }
 }
 
-void ApplyFilterToTree(DirEntry *dir_entry, Statistic *s) {
+void ApplyFilespecToTree(DirEntry *dir_entry, const char *filespec) {
   DirEntry *de_ptr;
 
   if (!dir_entry)
     return;
 
-  FsApplyFilter(dir_entry, s);
+  FsApplyFilespec(dir_entry, filespec);
 
   for (de_ptr = dir_entry->sub_tree; de_ptr; de_ptr = de_ptr->next) {
-    ApplyFilterToTree(de_ptr, s);
+    ApplyFilespecToTree(de_ptr, filespec);
   }
 }

@@ -39,7 +39,7 @@ Ordering policy (for all editors, including AI editors):
     *   On `F8`, `Tab`, and volume-cycle transitions, restore filter from the target panel snapshot only; do not import from the opposite panel.
     *   Remove shared-buffer/aliasing paths that let both panels read/write one filter instance.
     *   Enforce active-only mutation and inactive freeze semantics for filter state.
-*   **Status**: Confirmed.
+*   **Status**: Fix verified in the Forge candidate. The terminal regression covers independent filespecs on a shared volume and restores each panel's filespec after cycling volumes. Trackers remain open until the candidate merges.
 
 ### **BUG-3: F7 Preview Over-Restricts Command Availability**
 *   **Description**: `F7` mode is currently incomplete for inspect-and-act workflows. Too many common file actions are disabled, so users must leave preview to continue work.

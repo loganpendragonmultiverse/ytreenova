@@ -11,20 +11,20 @@
 #include <fnmatch.h>
 #include <string.h>
 
-BOOL FsMatchFilter(FileEntry *fe, const Statistic *s) {
-  char temp_spec[sizeof(s->file_spec)];
+BOOL FsMatchFilespec(const FileEntry *fe, const char *filespec) {
+  char temp_spec[FILE_SPEC_LENGTH + 1];
   char *pattern;
   char *saveptr;
   BOOL has_positive = FALSE;
 
-  if (!fe || !s)
+  if (!fe || !filespec)
     return FALSE;
 
-  if (!s->file_spec[0])
+  if (!filespec[0] || strcmp(filespec, DEFAULT_FILE_SPEC) == 0)
     return TRUE; /* Default to match all */
 
   /* Work on a copy because strtok modifies the string. */
-  strncpy(temp_spec, s->file_spec, sizeof(temp_spec) - 1);
+  strncpy(temp_spec, filespec, sizeof(temp_spec) - 1);
   temp_spec[sizeof(temp_spec) - 1] = '\0';
 
   /* First pass: check for negative patterns (exclusions). */
@@ -45,7 +45,7 @@ BOOL FsMatchFilter(FileEntry *fe, const Statistic *s) {
 
   /* Second pass: check for positive patterns (inclusions). */
   if (has_positive) {
-    strncpy(temp_spec, s->file_spec, sizeof(temp_spec) - 1);
+    strncpy(temp_spec, filespec, sizeof(temp_spec) - 1);
     temp_spec[sizeof(temp_spec) - 1] = '\0';
     pattern = strtok_r(temp_spec, ",", &saveptr);
     while (pattern) {
@@ -71,19 +71,23 @@ BOOL FsMatchFilter(FileEntry *fe, const Statistic *s) {
   return TRUE;
 }
 
-void FsApplyFilter(DirEntry *dir_entry, const Statistic *s) {
+BOOL FsMatchFilter(FileEntry *fe, const Statistic *s) {
+  return s && FsMatchFilespec(fe, s->file_spec);
+}
+
+void FsApplyFilespec(DirEntry *dir_entry, const char *filespec) {
   FileEntry *fe;
   unsigned int matching_files;
   long long matching_bytes;
 
-  if (!dir_entry || !s)
+  if (!dir_entry || !filespec)
     return;
 
   matching_files = 0;
   matching_bytes = 0;
 
   for (fe = dir_entry->file; fe; fe = fe->next) {
-    fe->matching = FsMatchFilter(fe, s);
+    fe->matching = FsMatchFilespec(fe, filespec);
     if (fe->matching) {
       matching_files++;
       matching_bytes += fe->stat_struct.st_size;
@@ -91,4 +95,9 @@ void FsApplyFilter(DirEntry *dir_entry, const Statistic *s) {
   }
   (void)AppStateCommitDirEntryMatchingPayload(dir_entry, matching_files,
                                               matching_bytes);
+}
+
+void FsApplyFilter(DirEntry *dir_entry, const Statistic *s) {
+  if (s)
+    FsApplyFilespec(dir_entry, s->file_spec);
 }
