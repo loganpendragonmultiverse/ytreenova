@@ -8,6 +8,9 @@
 #include "ytnova_defs.h"
 #include <unistd.h>
 
+#if defined(__linux__)
+#include <sys/vfs.h>
+#endif
 
 int GetDiskParameter(char *path, char *volume_name, long long *avail_bytes,
                      long long *capacity, Statistic *s) {
@@ -17,7 +20,6 @@ int GetDiskParameter(char *path, char *volume_name, long long *avail_bytes,
 #else
   /* Use struct statvfs as the modern POSIX standard */
   struct statvfs statfs_struct;
-#define FS_STRUCT_IS_STATVFS
 #endif
 
   char *p;
@@ -37,8 +39,12 @@ int GetDiskParameter(char *path, char *volume_name, long long *avail_bytes,
       if (s->log_mode == DISK_MODE || s->log_mode == USER_MODE) {
 
 #if defined(__linux__)
-        /* Minimal Linux/GNU FS Type Detection */
-        switch (statfs_struct.f_type) {
+        struct statfs filesystem;
+        long filesystem_type = 0;
+
+        if (statfs(path, &filesystem) == 0)
+          filesystem_type = filesystem.f_type;
+        switch (filesystem_type) {
         case 0xEF53:
           fname = "EXT2/3/4";
           break;
@@ -64,12 +70,10 @@ int GetDiskParameter(char *path, char *volume_name, long long *avail_bytes,
         default:
           fname = "OTHER-FS";
         }
-#elif defined(__APPLE__)
-        /* Rely on statvfs f_fstypename */
+#elif defined(__NetBSD__)
         fname = statfs_struct.f_fstypename;
-#elif defined(__NetBSD__) || defined(__OpenBSD__) || defined(__FreeBSD__)
-        /* BSDs often provide f_fstypename via statvfs */
-        fname = statfs_struct.f_fstypename;
+#elif defined(__sun)
+        fname = statfs_struct.f_basetype;
 #else
         /* Generic POSIX fallback (includes WSL/other Unix-likes) */
         fname = "UNIX-FS";
