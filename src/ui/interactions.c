@@ -13,6 +13,7 @@
 #include "ytnova_cmd.h"
 #include "ytnova_dialog.h"
 #include "ytnova_fs.h"
+#include "ytnova_panel_anchor.h"
 #include "ytnova_ui.h"
 #include "interactions_panel_paths.h"
 #include "terminal_input.h"
@@ -945,7 +946,7 @@ int UI_ReadFilter(ViewContext *ctx) {
   ClearHelp(ctx);
   dir_entry = GetSelectedDirEntry(ctx, ctx->active->vol);
   CopyBoundedString(buffer, sizeof(buffer),
-                    ctx->active->vol->vol_stats.file_spec);
+                    PanelFilespec(ctx->active, ctx->active->vol));
   if (dir_entry != NULL && dir_entry->tagged_files > 0)
     tagged_only = dir_entry->tagged_flag ? TRUE : FALSE;
 
@@ -986,12 +987,10 @@ int UI_ReadFilter(ViewContext *ctx) {
         break;
     }
 
-    if (SetFilter(buffer, &ctx->active->vol->vol_stats)) {
+    if (!SetPanelFilespec(ctx->active, buffer)) {
       UI_Message(ctx, "Invalid Filter Spec");
       break;
     }
-    CopyBoundedString(ctx->active->vol->vol_stats.file_spec,
-                      sizeof(ctx->active->vol->vol_stats.file_spec), buffer);
     if (dir_entry != NULL &&
         !AppStateCommitDirEntryTaggedFilter(dir_entry, tagged_only))
       break;

@@ -129,7 +129,7 @@ void CapturePanelViewportSnapshot(YtreeNovaPanel *panel, const struct Volume *vo
   }
 }
 
-PanelVolumeFileState *FindPanelVolumeFileState(YtreeNovaPanel *panel,
+PanelVolumeFileState *FindPanelVolumeFileState(const YtreeNovaPanel *panel,
                                                int volume_id) {
   PanelVolumeFileState *state;
 
@@ -159,6 +159,29 @@ PanelVolumeFileState *GetPanelVolumeFileState(YtreeNovaPanel *panel,
     return NULL;
   }
   return state;
+}
+
+const char *PanelFilespec(const YtreeNovaPanel *panel, const struct Volume *vol) {
+  if (!vol)
+    return DEFAULT_FILE_SPEC;
+  const PanelVolumeFileState *state = FindPanelVolumeFileState(panel, vol->id);
+  if (state && state->filespec[0])
+    return state->filespec;
+  return vol->vol_stats.file_spec[0] ? vol->vol_stats.file_spec
+                                     : DEFAULT_FILE_SPEC;
+}
+
+BOOL SetPanelFilespec(YtreeNovaPanel *panel, const char *filespec) {
+  if (!panel || !panel->vol || !filespec || !*filespec ||
+      strlen(filespec) > FILE_SPEC_LENGTH)
+    return FALSE;
+  if (strcmp(PanelFilespec(panel, panel->vol), filespec) == 0)
+    return TRUE;
+  PanelVolumeFileState *state = GetPanelVolumeFileState(panel, panel->vol->id);
+  if (!state || !AppStateCommitPanelGeneration(panel))
+    return FALSE;
+  memcpy(state->filespec, filespec, strlen(filespec) + 1);
+  return TRUE;
 }
 
 void SavePanelTreeViewportSnapshot(YtreeNovaPanel *panel) {
@@ -773,7 +796,8 @@ BOOL DonatePanelState(const ViewContext *ctx, YtreeNovaPanel *dst,
     volume_file_state = NULL;
     FreePanelVolumeFileState(dst_volume_state_head);
   }
-  if (!AppStateCommitPanelVisibilityFilter(dst, src->hide_dot_files))
+  if (!SetPanelFilespec(dst, PanelFilespec(src, src->vol)) ||
+      !AppStateCommitPanelVisibilityFilter(dst, src->hide_dot_files))
     return FALSE;
   RestorePanelAnchorPath(dst->vol, dst, file_dir_path);
   return TRUE;

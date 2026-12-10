@@ -819,6 +819,7 @@ typedef struct _PathList {
 
 typedef struct _panel_volume_file_state {
   int volume_id;
+  char filespec[FILE_SPEC_LENGTH + 1];
   int saved_file_start;        /* Per-panel file viewport snapshot for this volume. */
   int saved_file_cursor;       /* Per-panel file cursor snapshot for this volume. */
   unsigned int saved_panel_generation;

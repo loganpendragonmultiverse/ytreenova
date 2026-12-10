@@ -258,8 +258,8 @@ int LogDisk(ViewContext *ctx, YtreeNovaPanel *panel, char *path) {
   }
 
   /* Save current filter to preserve it across transitions. */
-  if (panel->vol != NULL && strlen(panel->vol->vol_stats.file_spec) > 0) {
-    strncpy(saved_filter, panel->vol->vol_stats.file_spec, FILE_SPEC_LENGTH);
+  if (panel->vol != NULL) {
+    strncpy(saved_filter, PanelFilespec(panel, panel->vol), FILE_SPEC_LENGTH);
     saved_filter[FILE_SPEC_LENGTH] = '\0';
   } else {
     strncpy(saved_filter, DEFAULT_FILE_SPEC, FILE_SPEC_LENGTH);
@@ -485,8 +485,8 @@ int LogDisk(ViewContext *ctx, YtreeNovaPanel *panel, char *path) {
   /* If it's the very first volume (old_vol was NULL or we reused virgin),
    * default filter is already set by Volume_Load */
   if (old_vol != NULL && old_vol->vol_stats.log_path[0] != '\0') {
-    strncpy(s->file_spec, saved_filter, FILE_SPEC_LENGTH);
-    s->file_spec[FILE_SPEC_LENGTH] = '\0';
+    if (!SetPanelFilespec(panel, saved_filter))
+      return -1;
   }
 
   (void)SetFilter(s->file_spec, s);

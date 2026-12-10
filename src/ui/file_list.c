@@ -11,6 +11,7 @@
 #include "ytnova_appstate_render.h"
 #include "ytnova_cmd.h"
 #include "ytnova_fs.h"
+#include "ytnova_panel_anchor.h"
 #include "ytnova_ui.h"
 
 #define MAX(a, b) (((a) > (b)) ? (a) : (b))
@@ -23,7 +24,7 @@ static unsigned global_max_visual_filename_len;
 static unsigned global_max_visual_linkname_len;
 
 static void ReadFileList(ViewContext *ctx, YtreeNovaPanel *panel, BOOL tagged_only,
-                         DirEntry *dir_entry) {
+                         DirEntry *dir_entry, const char *filespec) {
   FileEntry *fe_ptr;
   unsigned int name_len;
   unsigned int visual_name_len;
@@ -33,7 +34,8 @@ static void ReadFileList(ViewContext *ctx, YtreeNovaPanel *panel, BOOL tagged_on
   max_visual_linkname_len = 0;
 
   for (fe_ptr = dir_entry->file; fe_ptr; fe_ptr = fe_ptr->next) {
-    if (fe_ptr->matching && (!tagged_only || fe_ptr->tagged)) {
+    if ((!tagged_only || fe_ptr->tagged) &&
+        (filespec ? FsMatchFilespec(fe_ptr, filespec) : fe_ptr->matching)) {
       /* Ensure hidden dot files are skipped unless option is disabled.
          This applies to both FS mode and Archive mode. */
       if (panel->hide_dot_files && fe_ptr->name[0] == '.')
@@ -73,15 +75,17 @@ static void ReadFileList(ViewContext *ctx, YtreeNovaPanel *panel, BOOL tagged_on
 }
 
 static void ReadGlobalFileListInternal(ViewContext *ctx, YtreeNovaPanel *panel,
-                                       BOOL tagged_only, DirEntry *dir_entry) {
+                                       BOOL tagged_only, DirEntry *dir_entry,
+                                       const char *filespec) {
   DirEntry *de_ptr;
 
   for (de_ptr = dir_entry; de_ptr; de_ptr = de_ptr->next) {
     if (panel->hide_dot_files && de_ptr->name[0] == '.')
       continue;
     if (de_ptr->sub_tree)
-      ReadGlobalFileListInternal(ctx, panel, tagged_only, de_ptr->sub_tree);
-    ReadFileList(ctx, panel, tagged_only, de_ptr);
+      ReadGlobalFileListInternal(ctx, panel, tagged_only, de_ptr->sub_tree,
+                                 filespec);
+    ReadFileList(ctx, panel, tagged_only, de_ptr, filespec);
     global_max_visual_filename_len =
         MAX((int)global_max_visual_filename_len, (int)max_visual_filename_len);
     global_max_visual_linkname_len =
@@ -90,10 +94,11 @@ static void ReadGlobalFileListInternal(ViewContext *ctx, YtreeNovaPanel *panel,
 }
 
 static void ReadGlobalFileList(ViewContext *ctx, YtreeNovaPanel *panel,
-                               BOOL tagged_only, DirEntry *dir_entry) {
+                               BOOL tagged_only, DirEntry *dir_entry,
+                               const char *filespec) {
   global_max_visual_filename_len = 0;
   global_max_visual_linkname_len = 0;
-  ReadGlobalFileListInternal(ctx, panel, tagged_only, dir_entry);
+  ReadGlobalFileListInternal(ctx, panel, tagged_only, dir_entry, filespec);
   max_visual_filename_len = global_max_visual_filename_len;
   max_visual_linkname_len = global_max_visual_linkname_len;
 }
@@ -109,7 +114,11 @@ static void ReadAllVolumesGlobalFileList(ViewContext *ctx, YtreeNovaPanel *panel
   HASH_ITER(hh, ctx->volumes_head, vol_iter, vol_tmp) {
     if (vol_iter->vol_stats.tree == NULL)
       continue;
-    ReadGlobalFileListInternal(ctx, panel, tagged_only, vol_iter->vol_stats.tree);
+    const char *filespec = PanelFilespec(panel, vol_iter);
+    if (panel == ctx->active)
+      ApplyFilespecToTree(vol_iter->vol_stats.tree, filespec);
+    ReadGlobalFileListInternal(ctx, panel, tagged_only, vol_iter->vol_stats.tree,
+                               panel == ctx->active ? NULL : filespec);
   }
 
   max_visual_filename_len = global_max_visual_filename_len;
@@ -257,19 +266,15 @@ void BuildFileEntryList(ViewContext *ctx, YtreeNovaPanel *panel) {
     idx = panel->vol->total_dirs - 1;
   dir_entry = panel->vol->dir_entry_list[idx].dir_entry;
 
-  /* Apply filter to current directory or entire tree before building list */
-  if (dir_entry->global_flag) {
-    if (dir_entry->global_all_volumes) {
-      struct Volume *vol_iter;
-      struct Volume *vol_tmp;
-      HASH_ITER(hh, ctx->volumes_head, vol_iter, vol_tmp) {
-        ApplyFilterToTree(vol_iter->vol_stats.tree, &vol_iter->vol_stats);
-      }
-    } else {
-      ApplyFilterToTree(panel->vol->vol_stats.tree, &panel->vol->vol_stats);
-    }
-  } else {
-    ApplyFilter(dir_entry, &panel->vol->vol_stats);
+  const char *filespec = PanelFilespec(panel, panel->vol);
+  /* Existing command handlers consume matching flags for the active panel.
+     Evaluate the inactive view without overwriting that shared projection. */
+  if (panel == ctx->active) {
+    if (!dir_entry->global_flag)
+      FsApplyFilespec(dir_entry, filespec);
+    else if (!dir_entry->global_all_volumes)
+      ApplyFilespecToTree(panel->vol->vol_stats.tree, filespec);
+    filespec = NULL;
   }
 
   panel->file_count = 0;
@@ -278,10 +283,10 @@ void BuildFileEntryList(ViewContext *ctx, YtreeNovaPanel *panel) {
       ReadAllVolumesGlobalFileList(ctx, panel, dir_entry->tagged_flag);
     } else {
       ReadGlobalFileList(ctx, panel, dir_entry->tagged_flag,
-                         panel->vol->vol_stats.tree);
+                         panel->vol->vol_stats.tree, filespec);
     }
   } else {
-    ReadFileList(ctx, panel, dir_entry->tagged_flag, dir_entry);
+    ReadFileList(ctx, panel, dir_entry->tagged_flag, dir_entry, filespec);
   }
   Panel_Sort(panel, panel->vol->vol_stats.kind_of_sort);
 

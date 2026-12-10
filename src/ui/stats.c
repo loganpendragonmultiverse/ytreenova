@@ -69,7 +69,8 @@ static void DescribeFileViewState(const YtreeNovaPanel *panel, char *buf,
 static void DrawAttributes(ViewContext *ctx, const StatsProjection *projection,
                            const char *name,
                            const struct stat *s, const FileEntry *fe);
-static void RecalcDir(BOOL hide_dot_files, DirEntry *d, Statistic *s);
+static void RecalcDir(BOOL hide_dot_files, DirEntry *d, Statistic *s,
+                      const char *filespec);
 
 /* ************************************************************************* */
 /*                           LOGIC FUNCTIONS                                 */
@@ -131,7 +132,8 @@ static BOOL ResolveStatsProjection(const ViewContext *ctx,
          projection->right_border < COLS;
 }
 
-static void RecalcDir(BOOL hide_dot_files, DirEntry *d, Statistic *s) {
+static void RecalcDir(BOOL hide_dot_files, DirEntry *d, Statistic *s,
+                      const char *filespec) {
   FileEntry *f;
   DirEntry *sub;
   unsigned int total_files;
@@ -140,13 +142,13 @@ static void RecalcDir(BOOL hide_dot_files, DirEntry *d, Statistic *s) {
   long long tagged_bytes;
 
   /* Apply current filter to this directory */
-  ApplyFilter(d, s);
+  FsApplyFilespec(d, filespec);
 
   total_files = 0;
   total_bytes = 0;
   tagged_files = d->tagged_files;
   tagged_bytes = d->tagged_bytes;
-  /* matching_files/bytes already updated by ApplyFilter, but we sum them
+  /* Matching counts were updated above, but we sum them
    * globally below */
 
   for (f = d->file; f; f = f->next) {
@@ -168,7 +170,7 @@ static void RecalcDir(BOOL hide_dot_files, DirEntry *d, Statistic *s) {
 
   sub = d->sub_tree;
   while (sub) {
-    RecalcDir(hide_dot_files, sub, s);
+    RecalcDir(hide_dot_files, sub, s, filespec);
     s->disk_total_directories++;
     sub = sub->next;
   }
@@ -183,6 +185,10 @@ static void RecalcDir(BOOL hide_dot_files, DirEntry *d, Statistic *s) {
 
 void RecalculateSysStats(ViewContext *ctx, Statistic *s) {
   BOOL hide_dot_files = (ctx && ctx->active && ctx->active->hide_dot_files);
+  const YtreeNovaPanel *active = ctx ? ctx->active : NULL;
+  const char *filespec = active && active->vol && &active->vol->vol_stats == s
+                             ? PanelFilespec(active, active->vol)
+                             : s->file_spec;
 
   s->disk_total_files = 0;
   s->disk_total_bytes = 0;
@@ -194,7 +200,7 @@ void RecalculateSysStats(ViewContext *ctx, Statistic *s) {
 
   if (s->tree) {
     s->disk_total_directories++;
-    RecalcDir(hide_dot_files, s->tree, s);
+    RecalcDir(hide_dot_files, s->tree, s, filespec);
   }
 }
 
@@ -686,7 +692,10 @@ static void DisplayDiskNameProjected(ViewContext *ctx,
   SetStatsBaseColor(ctx);
   DrawBoxFrame(ctx, projection);
 
-  CutName(buf, s->file_spec, INNER_W);
+  CutName(buf, projection->panel
+                   ? PanelFilespec(projection->panel, projection->panel->vol)
+                   : s->file_spec,
+          INNER_W);
   SetStatsBaseColor(ctx);
   mvwhline(ctx->ctx_border_window, ctx->layout.stats_y_filter_val, STAT_X + 1,
            ' ', INNER_W);
@@ -758,6 +767,40 @@ static void DisplayDiskNameProjected(ViewContext *ctx,
   }
 }
 
+static void CountPanelMatches(const DirEntry *dir_entry, const char *filespec,
+                              BOOL include_subdirs, unsigned int *files,
+                              long long *bytes) {
+  for (const FileEntry *file = dir_entry->file; file; file = file->next) {
+    if (FsMatchFilespec(file, filespec)) {
+      (*files)++;
+      *bytes += file->stat_struct.st_size;
+    }
+  }
+  if (include_subdirs) {
+    for (const DirEntry *child = dir_entry->sub_tree; child; child = child->next)
+      CountPanelMatches(child, filespec, TRUE, files, bytes);
+  }
+}
+
+static void PrintMatchingStats(ViewContext *ctx,
+                               const StatsProjection *projection, int row,
+                               const DirEntry *entry, BOOL include_subdirs,
+                               const Statistic *stats) {
+  unsigned int files = 0;
+  long long bytes = 0;
+
+  if (entry && projection->panel) {
+    const char *filespec = PanelFilespec(projection->panel, projection->panel->vol);
+    if (strcmp(filespec, DEFAULT_FILE_SPEC) == 0) {
+      files = include_subdirs ? stats->disk_total_files : entry->total_files;
+      bytes = include_subdirs ? stats->disk_total_bytes : entry->total_bytes;
+    } else {
+      CountPanelMatches(entry, filespec, include_subdirs, &files, &bytes);
+    }
+  }
+  PrintStatRow(ctx, projection, row, "Mat:", files, bytes);
+}
+
 static void DisplayDiskStatisticProjected(ViewContext *ctx,
                                           const StatsProjection *projection,
                                           const Statistic *s) {
@@ -770,8 +813,8 @@ static void DisplayDiskStatisticProjected(ViewContext *ctx,
 
   PrintStatRow(ctx, projection, ctx->layout.stats_y_vstat_val, "Tot:",
                s->disk_total_files, s->disk_total_bytes);
-  PrintStatRow(ctx, projection, ctx->layout.stats_y_vstat_val + 1, "Mat:",
-               s->disk_matching_files, s->disk_matching_bytes);
+  PrintMatchingStats(ctx, projection, ctx->layout.stats_y_vstat_val + 1,
+                     s->tree, TRUE, s);
   PrintStatRow(ctx, projection, ctx->layout.stats_y_vstat_val + 2, "Tag:",
                s->disk_tagged_files, s->disk_tagged_bytes);
 }
@@ -811,14 +854,14 @@ static void DisplayDirStatisticProjected(ViewContext *ctx,
     /* In Show All mode, display global totals */
     PrintStatRow(ctx, projection, ctx->layout.stats_y_dstat_val + 2, "Tot:",
                  s->disk_total_files, s->disk_total_bytes);
-    PrintStatRow(ctx, projection, ctx->layout.stats_y_dstat_val + 3, "Mat:",
-                 s->disk_matching_files, s->disk_matching_bytes);
+    PrintMatchingStats(ctx, projection, ctx->layout.stats_y_dstat_val + 3,
+                       s->tree, TRUE, s);
   } else {
     /* In Normal mode, display current directory totals */
     PrintStatRow(ctx, projection, ctx->layout.stats_y_dstat_val + 2, "Tot:",
                  de->total_files, de->total_bytes);
-    PrintStatRow(ctx, projection, ctx->layout.stats_y_dstat_val + 3, "Mat:",
-                 de->matching_files, de->matching_bytes);
+    PrintMatchingStats(ctx, projection, ctx->layout.stats_y_dstat_val + 3,
+                       de, FALSE, s);
   }
 
   /* Tag count always shows global disk total in Show All mode, but we use the

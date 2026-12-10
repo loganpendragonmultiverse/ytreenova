@@ -1755,7 +1755,7 @@ static void DisplaySplitTopFilter(ViewContext *ctx, const YtreeNovaPanel *panel,
       available_width <= 0)
     return;
 
-  file_spec = panel->vol->vol_stats.file_spec;
+  file_spec = PanelFilespec(panel, panel->vol);
   if (!file_spec[0])
     file_spec = DEFAULT_FILE_SPEC;
 
